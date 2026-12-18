@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>普通石頭 Regular Rock 6.7</title>
+  <!-- 引入 Tailwind CSS 與 Google Fonts (Noto Sans TC) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+      background-color: #f6f3ee;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 電子寵物機外殼微立體質感 */
+    .pet-device {
+      background: #fffdf9;
+      border: 4px solid #e6dfd5;
+      box-shadow: 
+        0 16px 36px -8px rgba(120, 108, 94, 0.16),
+        inset 0 2px 6px rgba(255, 255, 255, 0.9);
+    }
+
+    /* 微立體按壓按鈕 */
+    .btn-tactile {
+      transition: all 0.12s cubic-bezier(0.25, 0.8, 0.25, 1);
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12);
+    }
+    .btn-tactile:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12);
+    }
+
+    /* 畫布容器自適應 */
+    .canvas-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      min-height: 240px;
+      max-height: 340px;
+      border-radius: 1.25rem;
+      overflow: hidden;
+      border: 3px solid #d5cec2;
+      box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.08);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* 自訂捲軸 */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1ede6;
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cfc6b8;
+      border-radius: 999px;
+    }
+
+    /* 成就彈窗進場動畫 */
+    @keyframes popSlideIn {
+      0% { transform: translateY(-24px) scale(0.92); opacity: 0; }
+      70% { transform: translateY(3px) scale(1.02); opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .toast-animate {
+      animation: popSlideIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen text-stone-700 py-4 px-3 sm:py-8 sm:px-6 flex flex-col items-center justify-center">
+
+  <!-- 頂部浮動成就通知區 (Toast Container) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-11/12 max-w-md pointer-events-none"></div>
+
+  <!-- 主機外殼容器 -->
+  <main class="pet-device w-full max-w-2xl rounded-[2rem] p-4 sm:p-6 flex flex-col gap-4">
+
+    <!-- 1. 頂部標題與寵物命名區 -->
+    <header class="flex flex-wrap items-center justify-between gap-2 bg-[#f5efe6] px-4 py-3 rounded-2xl border border-[#e5dccf]">
+      <div class="flex items-center gap-2.5">
+        <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-amber-200/80 text-xl shadow-inner">🪨</span>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <h1 id="rock-name-display" class="text-lg sm:text-xl font-black text-stone-800 tracking-tight cursor-pointer hover:text-amber-700 transition" title="點擊修改石頭名字">
+              小石
+            </h1>
+            <button id="edit-name-btn" class="text-xs px-2 py-0.5 rounded-full bg-white/80 hover:bg-white text-stone-500 border border-stone-200 transition" title="重新命名">
+              ✏️ 改名
+            </button>
+          </div>
+          <p class="text-xs text-stone-500">品種：<span id="rock-breed-label" class="font-medium text-stone-600">經典花崗岩</span> • 狀態：絕對靜止</p>
+        </div>
+      </div>
+
+      <!-- 散步步數與成就按鈕 -->
+      <div class="flex items-center gap-2">
+        <div class="bg-white/90 px-3 py-1.5 rounded-xl border border-stone-200/80 text-right">
+          <div class="text-[10px] text-stone-400 font-bold uppercase tracking-wider">散步里程</div>
+          <div class="text-sm font-black text-emerald-600"><span id="step-counter">0</span> <span class="text-xs font-normal text-stone-500">步</span></div>
+        </div>
+        <button id="toggle-achievements-btn" class="btn-tactile relative bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs sm:text-sm px-3 py-2.5 rounded-xl border border-amber-300 flex items-center gap-1.5">
+          <span>🏆</span>
+          <span>成就</span>
+          <span id="achievement-badge" class="bg-amber-500 text-white text-[11px] px-1.5 py-0.2 rounded-full">1/6</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. 永遠不變的核心狀態欄 -->
+    <section aria-label="核心狀態欄" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div class="bg-sky-50/90 border border-sky-200/80 rounded-xl p-2.5 flex flex-col justify-between">
+        <span class="text-[11px] font-bold text-sky-600/80">😊 心情</span>
+        <span class="text-xs sm:text-sm font-black text-sky-900 mt-0.5">平靜 (100%)</span>
+      </div>
+      <div class="bg-rose-50/90 border border-rose-200/80 rounded-xl p-2.5 flex flex-col justify-between">
+        <span class="text-[11px] font-bold text-rose-600/80">🍖 飢餓度</span>
+        <span class="text-xs sm:text-sm font-black text-rose-900 mt-0.5">0%</span>
+      </div>
+      <div class="bg-amber-50/90 border border-amber-200/80 rounded-xl p-2.5 flex flex-col justify-between">
+        <span class="text-[11px] font-bold text-amber-700/80">⚖️ 體重</span>
+        <span class="text-xs sm:text-sm font-black text-amber-950 mt-0.5">依然很重</span>
+      </div>
+      <div class="bg-purple-50/90 border border-purple-200/80 rounded-xl p-2.5 flex flex-col justify-between">
+        <span class="text-[11px] font-bold text-purple-600/80">✨ 夢想</span>
+        <span class="text-xs sm:text-sm font-black text-purple-950 mt-0.5">永遠不會放棄你</span>
+      </div>
+    </section>
+
+    <!-- 3. 中央主要互動 Canvas 畫布 -->
+    <section class="canvas-frame bg-sky-100">
+      <canvas id="pet-canvas"></canvas>
+
+      <!-- 散步模式狀態提示浮標 -->
+      <div id="walking-indicator" class="hidden absolute top-3 left-3 bg-emerald-600/90 backdrop-blur-sm text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-md flex items-center gap-1.5">
+        <span class="inline-block w-2 h-2 rounded-full bg-lime-300 animate-ping"></span>
+        <span>散步（石頭完全沒在動）</span>
+      </div>
+
+      <!-- 濕潤度指示器 -->
+      <div id="wet-indicator" class="hidden absolute top-3 right-3 bg-blue-500/90 backdrop-blur-sm text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">
+        💧 濕漉漉中
+      </div>
+
+      <!-- 畫布底部快速切換石頭材質 -->
+      <div class="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-1 bg-white/85 backdrop-blur-md px-2 py-1 rounded-full border border-stone-200/80 shadow-sm">
+          <span class="text-[11px] font-bold text-stone-500 pl-1">石質：</span>
+          <button data-rock-type="granite" class="rock-type-btn text-xs px-2 py-0.5 rounded-full font-bold bg-stone-700 text-white transition">花崗岩</button>
+          <button data-rock-type="pebble" class="rock-type-btn text-xs px-2 py-0.5 rounded-full font-medium text-stone-600 hover:bg-stone-200/70 transition">鵝卵石</button>
+          <button data-rock-type="volcanic" class="rock-type-btn text-xs px-2 py-0.5 rounded-full font-medium text-stone-600 hover:bg-stone-200/70 transition">火山岩</button>
+        </div>
+        <div class="pointer-events-auto bg-white/80 backdrop-blur-md px-2.5 py-1 rounded-full text-[11px] text-stone-500 font-medium border border-stone-200/70">
+          💡 點擊石頭可撫摸
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 廢到笑核心互動按鈕區 -->
+    <section aria-label="互動操作區" class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+      <button id="btn-walk" class="col-span-2 sm:col-span-1 btn-tactile bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2.5 px-3 rounded-xl flex flex-col items-center justify-center gap-0.5 border border-emerald-600">
+        <span class="text-lg">🏞️</span>
+        <span id="btn-walk-text" class="text-xs">帶石頭散步</span>
+      </button>
+
+      <button id="btn-steak" class="btn-tactile bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold py-2.5 px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 border border-rose-300">
+        <span class="text-lg">🥩</span>
+        <span class="text-xs">餵豪華牛排</span>
+      </button>
+
+      <button id="btn-music" class="btn-tactile bg-indigo-100 hover:bg-indigo-200 text-indigo-900 font-bold py-2.5 px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 border border-indigo-300">
+        <span class="text-lg">🎵</span>
+        <span class="text-xs">放古典音樂</span>
+      </button>
+
+      <button id="btn-bath" class="btn-tactile bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold py-2.5 px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 border border-sky-300">
+        <span class="text-lg">💦</span>
+        <span class="text-xs">幫石頭洗澡</span>
+      </button>
+
+      <button id="btn-pet" class="btn-tactile bg-pink-100 hover:bg-pink-200 text-pink-900 font-bold py-2.5 px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 border border-pink-300">
+        <span class="text-lg">🤚</span>
+        <span class="text-xs">溫柔撫摸</span>
+      </button>
+
+      <button id="btn-rickroll" class="btn-tactile bg-fuchsia-100 hover:bg-fuchsia-200 text-fuchsia-900 font-bold py-2.5 px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 border border-fuchsia-300">
+        <span class="text-lg">🕺</span>
+        <span id="btn-rickroll-text" class="text-xs">跳瑞克搖</span>
+      </button>
+    </section>
+
+    <!-- 5. 換裝與貼紙衣櫥系統 -->
+    <section class="bg-[#f7f3ec] rounded-2xl p-3.5 border border-[#e5ddd0]">
+      <div class="flex items-center justify-between mb-2.5">
+        <h2 class="text-xs font-black text-stone-700 flex items-center gap-1.5">
+          <span>👗</span>
+          <span>石頭造型衣櫥（可自由疊加配件與貼紙）</span>
+        </h2>
+        <button id="btn-clear-accessories" class="text-[11px] font-bold text-stone-500 hover:text-rose-600 bg-white hover:bg-rose-50 px-2.5 py-1 rounded-full border border-stone-200 transition">
+          🧹 一鍵卸妝
+        </button>
+      </div>
+      <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+        <button data-acc="sunglasses" class="acc-btn btn-tactile bg-white hover:bg-stone-50 border border-stone-200 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 text-stone-700">
+          <span class="text-base">🕶️</span>
+          <span class="text-[11px] font-bold">帥氣墨鏡</span>
+        </button>
+        <button data-acc="bow" class="acc-btn btn-tactile bg-white hover:bg-stone-50 border border-stone-200 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 text-stone-700">
+          <span class="text-base">🎀</span>
+          <span class="text-[11px] font-bold">粉紅蝴蝶結</span>
+        </button>
+        <button data-acc="tophat" class="acc-btn btn-tactile bg-white hover:bg-stone-50 border border-stone-200 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 text-stone-700">
+          <span class="text-base">🎩</span>
+          <span class="text-[11px] font-bold">紳士禮帽</span>
+        </button>
+        <button data-acc="crown" class="acc-btn btn-tactile bg-white hover:bg-stone-50 border border-stone-200 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 text-stone-700">
+          <span class="text-base">👑</span>
+          <span class="text-[11px] font-bold">皇冠</span>
+        </button>
+        <button data-acc="taozhe_bangs" class="acc-btn btn-tactile relative bg-amber-50 hover:bg-amber-100 border-2 border-amber-400 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 text-amber-950 shadow-sm">
+          <span class="absolute -top-1.5 -right-1.5 bg-rose-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full">HOT</span>
+          <span class="text-base">🎶</span>
+          <span class="text-[11px] font-black">陶喆瀏海</span>
+        </button>
+        <button data-acc="sticker_you" class="acc-btn btn-tactile bg-white hover:bg-stone-50 border border-stone-200 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 text-stone-700">
+          <span class="text-base">💮</span>
+          <span class="text-[11px] font-bold">「優」貼紙</span>
+        </button>
+        <button data-acc="sticker_zen" class="acc-btn btn-tactile bg-white hover:bg-stone-50 border border-stone-200 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 text-stone-700">
+          <span class="text-base">🪷</span>
+          <span class="text-[11px] font-bold">「佛系」貼紙</span>
+        </button>
+        <button data-acc="sticker_dnd" class="acc-btn btn-tactile bg-white hover:bg-stone-50 border border-stone-200 rounded-xl py-2 px-1 flex flex-col items-center gap-0.5 text-stone-700">
+          <span class="text-base">⛔</span>
+          <span class="text-[11px] font-bold">「勿擾」貼紙</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 6. 觀察日誌 (System Log) -->
+    <section class="bg-stone-800 text-stone-100 rounded-2xl p-3.5 shadow-inner">
+      <div class="flex items-center justify-between mb-1.5">
+        <span class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+          <span>📋</span> 飼主觀察日誌
+        </span>
+        <span class="text-[11px] text-stone-400">累計互動：<strong id="interaction-counter" class="text-stone-200">0</strong> 次</span>
+      </div>
+      <div id="log-container" class="custom-scroll h-24 overflow-y-auto space-y-1.5 text-xs pr-1">
+        <!-- 日誌動態插入 -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 改名自訂對話框 Modal (不使用 window.prompt) -->
+  <div id="rename-modal" class="hidden fixed inset-0 bg-stone-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-stone-200 toast-animate">
+      <h3 class="text-base font-black text-stone-800 mb-1">為你的石頭取個好名字</h3>
+      <p class="text-xs text-stone-500 mb-3">雖然無論叫什麼名字，它都不會回應你。</p>
+      <input id="rename-input" type="text" maxlength="14" placeholder="例如：巨石強森、小石頭..." class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 focus:outline-none focus:border-amber-500 text-sm font-bold text-stone-800 mb-4" />
+      <div class="flex justify-end gap-2">
+        <button id="rename-cancel" class="px-4 py-2 rounded-xl text-xs font-bold text-stone-500 hover:bg-stone-100">取消</button>
+        <button id="rename-confirm" class="btn-tactile px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white">確定命名</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 成就列表 Modal -->
+  <div id="achievements-modal" class="hidden fixed inset-0 bg-stone-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-[#fffdf9] rounded-3xl max-w-md w-full p-5 shadow-2xl border-2 border-amber-200 toast-animate">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🏆</span>
+          <div>
+            <h3 class="text-base font-black text-stone-800">無厘頭成就殿堂</h3>
+            <p class="text-xs text-stone-500">記錄你對一顆石頭做過的荒謬事蹟</p>
+          </div>
+        </div>
+        <button id="close-achievements-btn" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-600 font-bold">✕</button>
+      </div>
+      <div id="achievements-list" class="space-y-2 max-h-80 overflow-y-auto custom-scroll pr-1">
+        <!-- 成就項目動態渲染 -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 滿100步特別慶祝橫幅 Modal -->
+  <div id="walk-100-modal" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-gradient-to-b from-amber-50 to-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border-4 border-amber-300 toast-animate">
+      <div class="text-5xl mb-2">🎉🪨🏆</div>
+      <div class="inline-block bg-amber-200 text-amber-900 text-xs font-black px-3 py-1 rounded-full mb-2">
+        里程碑達成：散步滿 100 步
+      </div>
+      <h3 class="text-xl font-black text-stone-800 mb-2">
+        恭喜！你的石頭依然是一顆石頭！
+      </h3>
+      <p class="text-xs text-stone-600 leading-relaxed mb-5">
+        經過了漫長的 100 步風景洗禮，它沒有消耗任何卡路里、沒有長出雙腳，甚至連表情都沒變過。真是太令人感動了。
+      </p>
+      <button id="close-walk-100-btn" class="btn-tactile w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-sm">
+        太感動了，繼續養！
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 數位養石頭模擬器（Pet Rock 2.0）核心邏輯
+     * 設計原則：
+     * 1. 石頭本體絕對靜止（不跳躍、不眨眼、不位移）。
+     * 2. 狀態數值永遠恆定（平靜 100%、飢餓 0%、依然很重、夢想當一顆石頭）。
+     * 3. 豐富的 Canvas 2D 視覺特效、配件疊加換裝、背景滾動散步、Web Audio 簡易音效與成就系統。
+     * ============================================================================
+     */
+
+    // --- 1. 遊戲狀態管理 ---
+    const state = {
+      name: '小石',
+      rockType: 'granite', // 'granite' | 'pebble' | 'volcanic'
+      accessories: {
+        sunglasses: false,
+        bow: false,
+        tophat: false,
+        crown: false,
+        taozhe_bangs: false,
+        sticker_you: false,
+        sticker_zen: false,
+        sticker_dnd: false
+      },
+      isWalking: false,
+      isRickrolling: false,
+      rickrollStartTime: 0,
+      walkDistancePx: 0,
+      steps: 0,
+      hasShown100Modal: false,
+      wetLevel: 0, // 0 ~ 1，潑水後變濕亮，隨時間極緩慢蒸發
+      interactions: 0,
+      particles: [], // 畫布互動特效粒子（牛排、音符、水花、愛心）
+      achievements: [
+        {
+          id: 'first_meet',
+          icon: '🪨',
+          title: '初次見面',
+          desc: '領養你的第一顆石頭（雖然它看起來跟路邊撿的一樣）。',
+          unlocked: true
+        },
+        {
+          id: 'fashion_icon',
+          icon: '🕶️',
+          title: '時尚教主',
+          desc: '為石頭戴上任何配件或貼紙。人要衣裝，石頭也要。',
+          unlocked: false
+        },
+        {
+          id: 'rnb_soul',
+          icon: '🎶',
+          title: 'R&B 教父之石',
+          desc: '幫石頭梳上經典的陶喆瀏海（Baby...）。',
+          unlocked: false
+        },
+        {
+          id: 'michelin_waste',
+          icon: '🥩',
+          title: '米其林浪費',
+          desc: '嘗試餵石頭吃頂級豪華牛排。',
+          unlocked: false
+        },
+        {
+          id: 'wet_look',
+          icon: '💦',
+          title: '濕身誘惑',
+          desc: '幫石頭洗澡（其實就是拿水潑它）。',
+          unlocked: false
+        },
+        {
+          id: 'walker_100',
+          icon: '🏆',
+          title: '健行達人',
+          desc: '帶石頭散步滿 100 步！「恭喜！你的石頭依然是一顆石頭」。',
+          unlocked: false
+        },
+        {
+          id: 'persistent',
+          icon: '🧘',
+          title: '堅持不懈',
+          desc: '累計互動達 20 次，依然沒有發生任何奇蹟。',
+          unlocked: false
+        },
+        {
+          id: 'rickrolled',
+          icon: '🕺',
+          title: '永遠不會放棄你',
+          desc: '奇蹟發生了！你的石頭竟然跳起了瑞克搖（Never gonna give you up）。',
+          unlocked: false
+        }
+      ]
+    };
+
+    // --- 2. 簡易 Web Audio 音效合成器（無需外部音檔） ---
+    const SoundFX = {
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) this.ctx = new AudioContext();
+        }
+      },
+      playTone(freq, type = 'sine', duration = 0.15, vol = 0.08, delay = 0) {
+        try {
+          this.init();
+          if (!this.ctx) return;
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(this.ctx.currentTime + delay);
+          osc.stop(this.ctx.currentTime + delay + duration);
+        } catch (e) {
+          // 忽略瀏覽器自動播放限制錯誤
+        }
+      },
+      click() { this.playTone(520, 'triangle', 0.08, 0.06); },
+      thud() { this.playTone(130, 'sine', 0.18, 0.12); },
+      splash() {
+        this.playTone(320, 'sine', 0.12, 0.06, 0);
+        this.playTone(480, 'sine', 0.15, 0.05, 0.05);
+      },
+      music() {
+        // 貝多芬《命運交響曲》經典四音符：登登登登～
+        this.playTone(392.00, 'triangle', 0.14, 0.07, 0.00); // G4
+        this.playTone(392.00, 'triangle', 0.14, 0.07, 0.18); // G4
+        this.playTone(392.00, 'triangle', 0.14, 0.07, 0.36); // G4
+        this.playTone(311.13, 'triangle', 0.55, 0.08, 0.54); // Eb4
+      },
+      rickroll() {
+        // Never Gonna Give You Up 經典副歌片段
+        const notes = [
+          [293.66, 0.12, 0.00], [329.63, 0.12, 0.14], [392.00, 0.12, 0.28], [329.63, 0.12, 0.42],
+          [493.88, 0.32, 0.56], [493.88, 0.32, 0.92], [440.00, 0.50, 1.28],
+          [293.66, 0.12, 1.90], [329.63, 0.12, 2.04], [392.00, 0.12, 2.18], [329.63, 0.12, 2.32],
+          [440.00, 0.32, 2.46], [440.00, 0.32, 2.82], [392.00, 0.50, 3.18]
+        ];
+        notes.forEach(([freq, dur, delay]) => {
+          this.playTone(freq, 'sawtooth', dur, 0.045, delay);
+        });
+      },
+      achievement() {
+        this.playTone(523.25, 'triangle', 0.15, 0.08, 0.00); // C5
+        this.playTone(659.25, 'triangle', 0.15, 0.08, 0.12); // E5
+        this.playTone(783.99, 'triangle', 0.15, 0.08, 0.24); // G5
+        this.playTone(1046.5, 'triangle', 0.35, 0.09, 0.36); // C6
+      }
+    };
+
+    // --- 3. DOM 元素快取 ---
+    const canvas = document.getElementById('pet-canvas');
+    const ctx = canvas.getContext('2d');
+    const logContainer = document.getElementById('log-container');
+    const stepCounterEl = document.getElementById('step-counter');
+    const interactionCounterEl = document.getElementById('interaction-counter');
+    const walkingIndicator = document.getElementById('walking-indicator');
+    const wetIndicator = document.getElementById('wet-indicator');
+    const btnWalkText = document.getElementById('btn-walk-text');
+    const btnWalk = document.getElementById('btn-walk');
+
+    // --- 4. 觀察日誌與成就系統 ---
+    function addLog(message, highlight = false) {
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      const entry = document.createElement('div');
+      entry.className = `leading-relaxed ${highlight ? 'text-amber-300 font-bold' : 'text-stone-200'}`;
+      entry.innerHTML = `<span class="text-stone-500 font-mono text-[11px] mr-1.5">[${timeStr}]</span>${message}`;
+      logContainer.prepend(entry);
+
+      // 最多保留 35 條日誌
+      while (logContainer.children.length > 35) {
+        logContainer.removeChild(logContainer.lastChild);
+      }
+    }
+
+    function recordInteraction() {
+      state.interactions += 1;
+      interactionCounterEl.textContent = state.interactions;
+      if (state.interactions >= 20) {
+        unlockAchievement('persistent');
+      }
+    }
+
+    function showToast(icon, title, subtitle) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'toast-animate pointer-events-auto bg-stone-900/95 text-white border-2 border-amber-400 rounded-2xl px-4 py-3 shadow-xl flex items-center gap-3';
+      toast.innerHTML = `
+        <span class="text-2xl shrink-0">${icon}</span>
+        <div class="min-w-0">
+          <div class="text-[11px] font-black text-amber-400 tracking-wider uppercase">成就解鎖！</div>
+          <div class="text-sm font-black truncate">${title}</div>
+          <div class="text-xs text-stone-300 truncate">${subtitle}</div>
+        </div>
+      `;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-12px)';
+        toast.style.transition = 'all 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function unlockAchievement(id) {
+      const ach = state.achievements.find(a => a.id === id);
+      if (!ach || ach.unlocked) return;
+      ach.unlocked = true;
+      SoundFX.achievement();
+      showToast(ach.icon, ach.title, ach.desc);
+      addLog(`🏆 成就解鎖：【${ach.title}】— ${ach.desc}`, true);
+      updateAchievementsUI();
+    }
+
+    function updateAchievementsUI() {
+      const unlockedCount = state.achievements.filter(a => a.unlocked).length;
+      document.getElementById('achievement-badge').textContent = `${unlockedCount}/${state.achievements.length}`;
+
+      const listEl = document.getElementById('achievements-list');
+      listEl.innerHTML = '';
+      state.achievements.forEach(ach => {
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-2xl border flex items-center gap-3 transition ${
+          ach.unlocked
+            ? 'bg-amber-50/90 border-amber-300 text-stone-800'
+            : 'bg-stone-100/80 border-stone-200 text-stone-400 opacity-75'
+        }`;
+        card.innerHTML = `
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 ${
+            ach.unlocked ? 'bg-amber-200/80' : 'bg-stone-200 grayscale'
+          }">
+            ${ach.unlocked ? ach.icon : '🔒'}
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-black">${ach.title}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                ach.unlocked ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-200 text-stone-500'
+              }">
+                ${ach.unlocked ? '已達成' : '未解鎖'}
+              </span>
+            </div>
+            <p class="text-[11px] mt-0.5 leading-snug">${ach.desc}</p>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    // --- 5. Canvas 自適應解析度設定 ---
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    // --- 6. 場景與石頭繪製系統 (Canvas 2D) ---
+
+    // 預先產生固定的石頭紋理斑點座標，確保每幀渲染時紋理不會閃爍
+    const rockSpeckles = Array.from({ length: 120 }, (_, i) => ({
+      angle: (i * 137.5) * (Math.PI / 180),
+      dist: 0.08 + ((i * 31) % 88) / 100,
+      size: 0.8 + (i % 5) * 0.9,
+      shade: i % 3 === 0 ? 'dark' : (i % 3 === 1 ? 'mid' : 'light')
+    }));
+
+    /**
+     * 繪製背景（寫實風格天空、柔和雲層、遠山層次、自然草地）
+     * 當 isWalking 為 true 時，scrollOffset 持續遞增，產生向左滾動的效果
+     */
+    function drawBackground(w, h, scrollOffset) {
+      // 1. 自然晴朗天空漸層
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
+      skyGrad.addColorStop(0, '#5a8ab8');
+      skyGrad.addColorStop(0.55, '#9abbd6');
+      skyGrad.addColorStop(1, '#dfe8ec');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. 柔和太陽光暈（靜態掛在右上角）
+      ctx.save();
+      const sunGrad = ctx.createRadialGradient(w - 60, 46, 4, w - 60, 46, 65);
+      sunGrad.addColorStop(0, 'rgba(255, 252, 232, 0.95)');
+      sunGrad.addColorStop(0.3, 'rgba(255, 243, 200, 0.45)');
+      sunGrad.addColorStop(1, 'rgba(255, 243, 200, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath();
+      ctx.arc(w - 60, 46, 65, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 3. 滾動柔和白雲（視差速度 0.25x）
+      const cloudLoopW = w + 260;
+      const clouds = [
+        { baseX: 60, y: 42, scale: 0.95 },
+        { baseX: 250, y: 68, scale: 0.75 },
+        { baseX: 460, y: 38, scale: 1.1 }
+      ];
+      clouds.forEach(c => {
+        const x = ((c.baseX - scrollOffset * 0.25) % cloudLoopW + cloudLoopW) % cloudLoopW - 100;
+        drawCloud(x, c.y, c.scale);
+      });
+
+      // 4. 滾動遠山（空氣透視感，視差速度 0.45x）
+      const hillLoopW = 600;
+      const hillGrad = ctx.createLinearGradient(0, h * 0.46, 0, h * 0.72);
+      hillGrad.addColorStop(0, '#7c9487');
+      hillGrad.addColorStop(1, '#a5b5a8');
+      ctx.fillStyle = hillGrad;
+      for (let i = -1; i <= Math.ceil(w / hillLoopW) + 1; i++) {
+        const hx = i * hillLoopW - ((scrollOffset * 0.45) % hillLoopW);
+        ctx.beginPath();
+        ctx.moveTo(hx, h * 0.72);
+        ctx.quadraticCurveTo(hx + 150, h * 0.46, hx + 300, h * 0.72);
+        ctx.quadraticCurveTo(hx + 450, h * 0.52, hx + 600, h * 0.72);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 5. 前景寫實自然草地（速度 1.0x）
+      const groundY = h * 0.70;
+      const grassGrad = ctx.createLinearGradient(0, groundY, 0, h);
+      grassGrad.addColorStop(0, '#6e8a59');
+      grassGrad.addColorStop(0.35, '#597546');
+      grassGrad.addColorStop(1, '#3d5230');
+      ctx.fillStyle = grassGrad;
+      ctx.fillRect(0, groundY, w, h - groundY);
+
+      // 草地遠景地平線柔和過渡
+      ctx.strokeStyle = 'rgba(72, 95, 58, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(w, groundY);
+      ctx.stroke();
+
+      // 6. 滾動小樹與自然草叢標記物
+      const propLoopW = 520;
+      const props = [
+        { offset: 40, type: 'tree' },
+        { offset: 170, type: 'tuft' },
+        { offset: 310, type: 'flower' },
+        { offset: 430, type: 'tuft' }
+      ];
+      for (let i = -1; i <= Math.ceil(w / propLoopW) + 1; i++) {
+        const base = i * propLoopW - (scrollOffset % propLoopW);
+        props.forEach(p => {
+          const px = base + p.offset;
+          if (p.type === 'tree') {
+            // 樹蔭投影
+            ctx.fillStyle = 'rgba(28, 38, 22, 0.35)';
+            ctx.beginPath();
+            ctx.ellipse(px + 6, groundY + 2, 16, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // 小樹幹
+            ctx.fillStyle = '#5c4632';
+            ctx.fillRect(px - 3.5, groundY - 26, 7, 26);
+            // 樹冠層次（暗面 + 受光面）
+            ctx.fillStyle = '#3b5732';
+            ctx.beginPath();
+            ctx.arc(px, groundY - 34, 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#527343';
+            ctx.beginPath();
+            ctx.arc(px + 4, groundY - 37, 13, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (p.type === 'tuft') {
+            ctx.strokeStyle = 'rgba(45, 62, 34, 0.85)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(px - 6, groundY + 18);
+            ctx.lineTo(px - 9, groundY + 10);
+            ctx.moveTo(px, groundY + 18);
+            ctx.lineTo(px, groundY + 8);
+            ctx.moveTo(px + 6, groundY + 18);
+            ctx.lineTo(px + 9, groundY + 10);
+            ctx.stroke();
+          } else if (p.type === 'flower') {
+            ctx.fillStyle = '#d4b483';
+            ctx.beginPath();
+            ctx.arc(px, groundY + 24, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#f5f0e1';
+            ctx.beginPath();
+            ctx.arc(px + 3, groundY + 25, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+      }
+    }
+
+    function drawCloud(x, y, scale) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.65)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.arc(16, -5, 22, 0, Math.PI * 2);
+      ctx.arc(36, 0, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /**
+     * 繪製寫實感石頭本體（絕對靜止，無呼吸起伏、無跳動）
+     */
+    function drawPetRock(cx, cy, rx, ry) {
+      ctx.save();
+
+      // 1. 多層次地面投影與環境遮蔽陰影（AO）
+      ctx.fillStyle = 'rgba(18, 26, 16, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(cx - 6, cy + ry * 0.89, rx * 1.18, ry * 0.30, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(14, 20, 12, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + ry * 0.88, rx * 0.94, ry * 0.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 散步時在石頭底部畫一點點拖行摩擦的小塵土（證明石頭是被硬拖著走的）
+      if (state.isWalking) {
+        ctx.fillStyle = 'rgba(218, 212, 198, 0.48)';
+        const t = Date.now() * 0.008;
+        for (let i = 0; i < 3; i++) {
+          const dx = -rx * 0.85 - ((t * 25 + i * 14) % 32);
+          const dy = ry * 0.82 - Math.sin(t + i) * 3;
+          ctx.beginPath();
+          ctx.arc(cx + dx, cy + dy, 3.8 - i * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 2. 定義石頭有機不規則輪廓路徑
+      ctx.beginPath();
+      ctx.moveTo(cx - rx, cy + ry * 0.18);
+      ctx.bezierCurveTo(
+        cx - rx * 1.02, cy - ry * 0.65,
+        cx - rx * 0.42, cy - ry * 1.02,
+        cx + rx * 0.08, cy - ry * 0.98
+      );
+      ctx.bezierCurveTo(
+        cx + rx * 0.65, cy - ry * 0.94,
+        cx + rx * 1.04, cy - ry * 0.48,
+        cx + rx * 0.98, cy + ry * 0.22
+      );
+      ctx.bezierCurveTo(
+        cx + rx * 0.92, cy + ry * 0.84,
+        cx + rx * 0.45, cy + ry * 0.92,
+        cx, cy + ry * 0.90
+      );
+      ctx.bezierCurveTo(
+        cx - rx * 0.52, cy + ry * 0.88,
+        cx - rx * 0.96, cy + ry * 0.78,
+        cx - rx, cy + ry * 0.18
+      );
+      ctx.closePath();
+
+      // 3. 根據石質設定寫實立體光影漸層（光源來自右上方太陽）
+      const grad = ctx.createRadialGradient(
+        cx + rx * 0.28, cy - ry * 0.38, rx * 0.08,
+        cx - rx * 0.08, cy + ry * 0.1, rx * 1.25
+      );
+      if (state.rockType === 'granite') {
+        grad.addColorStop(0, '#cfcbc4');
+        grad.addColorStop(0.45, '#99948c');
+        grad.addColorStop(0.82, '#69645e');
+        grad.addColorStop(1, '#47433e');
+      } else if (state.rockType === 'pebble') {
+        grad.addColorStop(0, '#e8e5df');
+        grad.addColorStop(0.45, '#bfbbb2');
+        grad.addColorStop(0.85, '#8c887f');
+        grad.addColorStop(1, '#615e57');
+      } else {
+        // volcanic 火山岩
+        grad.addColorStop(0, '#5e5955');
+        grad.addColorStop(0.45, '#3b3734');
+        grad.addColorStop(0.85, '#24211f');
+        grad.addColorStop(1, '#141211');
+      }
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // 裁切內部繪製礦物斑點、細微裂痕與草地反光
+      ctx.save();
+      ctx.clip();
+
+      // 岩石礦物結晶與噪點紋理
+      rockSpeckles.forEach(sp => {
+        const sx = cx + Math.cos(sp.angle) * (rx * sp.dist);
+        const sy = cy + Math.sin(sp.angle) * (ry * sp.dist);
+        if (state.rockType === 'volcanic') {
+          ctx.fillStyle = sp.shade === 'dark' ? 'rgba(8, 7, 6, 0.55)' : (sp.shade === 'mid' ? 'rgba(60, 56, 52, 0.4)' : 'rgba(130, 125, 118, 0.18)');
+        } else if (state.rockType === 'granite') {
+          ctx.fillStyle = sp.shade === 'dark' ? 'rgba(42, 40, 38, 0.36)' : (sp.shade === 'mid' ? 'rgba(120, 112, 102, 0.28)' : 'rgba(245, 243, 238, 0.38)');
+        } else {
+          ctx.fillStyle = sp.shade === 'dark' ? 'rgba(72, 68, 62, 0.16)' : 'rgba(255, 253, 248, 0.25)';
+        }
+        ctx.beginPath();
+        ctx.arc(sx, sy, sp.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 細微天然石紋裂痕
+      ctx.strokeStyle = state.rockType === 'volcanic' ? 'rgba(10, 9, 8, 0.45)' : 'rgba(55, 50, 46, 0.24)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - rx * 0.55, cy + ry * 0.12);
+      ctx.lineTo(cx - rx * 0.22, cy + ry * 0.24);
+      ctx.lineTo(cx - rx * 0.08, cy + ry * 0.42);
+      ctx.stroke();
+
+      // 底部草地環境反光（Bounce Light）
+      const bounceGrad = ctx.createLinearGradient(cx, cy + ry * 0.4, cx, cy + ry);
+      bounceGrad.addColorStop(0, 'rgba(92, 118, 72, 0)');
+      bounceGrad.addColorStop(1, 'rgba(92, 118, 72, 0.28)');
+      ctx.fillStyle = bounceGrad;
+      ctx.fillRect(cx - rx, cy + ry * 0.4, rx * 2, ry * 0.6);
+
+      // 濕潤光澤效果（潑水洗澡後）
+      if (state.wetLevel > 0.02) {
+        ctx.fillStyle = `rgba(20, 28, 36, ${state.wetLevel * 0.18})`;
+        ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+
+        // 濕亮反光高光弧線（跟隨右上方太陽）
+        ctx.strokeStyle = `rgba(255, 255, 255, ${state.wetLevel * 0.58})`;
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(cx + rx * 0.05, cy - ry * 0.08, rx * 0.52, Math.PI * 1.48, Math.PI * 1.88);
+        ctx.stroke();
+      }
+
+      ctx.restore(); // 結束 clip
+
+      // 4. 移除卡通粗黑框，改用極細的環境邊緣定義
+      ctx.strokeStyle = state.rockType === 'volcanic' ? 'rgba(18, 16, 15, 0.5)' : 'rgba(62, 58, 52, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // 5. 繪製已穿戴的配件與貼紙
+      drawAccessories(cx, cy, rx, ry);
+
+      ctx.restore();
+    }
+
+    /**
+     * 繪製換裝系統配件與貼紙
+     */
+    function drawAccessories(cx, cy, rx, ry) {
+      // (A) 貼紙系列：貼在石頭臉頰/側邊位置
+      if (state.accessories.sticker_you) {
+        drawSticker(cx + rx * 0.48, cy + ry * 0.25, '優', '#dc2626', '#fef2f2');
+      }
+      if (state.accessories.sticker_zen) {
+        drawSticker(cx - rx * 0.52, cy + ry * 0.28, '佛系', '#059669', '#ecfdf5');
+      }
+      if (state.accessories.sticker_dnd) {
+        drawSticker(cx, cy + ry * 0.46, '勿擾', '#d97706', '#fffbeb');
+      }
+
+      // (B) 帥氣墨鏡
+      if (state.accessories.sunglasses) {
+        ctx.save();
+        const glassY = cy - ry * 0.12;
+        const lensW = rx * 0.36;
+        const lensH = ry * 0.28;
+
+        // 鏡架橫梁
+        ctx.strokeStyle = '#18181b';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - lensW * 1.25, glassY);
+        ctx.lineTo(cx + lensW * 1.25, glassY);
+        ctx.stroke();
+
+        // 左鏡片
+        ctx.fillStyle = '#09090b';
+        roundRect(ctx, cx - lensW - 4, glassY - lensH * 0.3, lensW, lensH, 6);
+        ctx.fill();
+
+        // 右鏡片
+        roundRect(ctx, cx + 4, glassY - lensH * 0.3, lensW, lensH, 6);
+        ctx.fill();
+
+        // 鏡片反光條紋
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - lensW + 2, glassY + lensH * 0.4);
+        ctx.lineTo(cx - 10, glassY - lensH * 0.1);
+        ctx.moveTo(cx + 10, glassY + lensH * 0.4);
+        ctx.lineTo(cx + lensW - 2, glassY - lensH * 0.1);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // (C) 粉紅蝴蝶結（戴在右上方）
+      if (state.accessories.bow) {
+        ctx.save();
+        ctx.translate(cx + rx * 0.56, cy - ry * 0.68);
+        ctx.rotate(0.32);
+        ctx.fillStyle = '#f472b6';
+        ctx.strokeStyle = '#be185d';
+        ctx.lineWidth = 2;
+
+        // 左翼
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-18, -12);
+        ctx.lineTo(-18, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 右翼
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(18, -12);
+        ctx.lineTo(18, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 中央結
+        ctx.fillStyle = '#fbcfe8';
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // (D) 紳士禮帽（戴在頭頂）
+      if (state.accessories.tophat) {
+        ctx.save();
+        ctx.translate(cx - rx * 0.05, cy - ry * 0.92);
+        ctx.rotate(-0.08);
+        // 帽筒
+        ctx.fillStyle = '#27272a';
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 2;
+        roundRect(ctx, -22, -34, 44, 34, 4);
+        ctx.fill();
+        ctx.stroke();
+        // 紅色緞帶
+        ctx.fillStyle = '#e11d48';
+        ctx.fillRect(-21, -10, 42, 6);
+        // 帽簷
+        ctx.fillStyle = '#18181b';
+        roundRect(ctx, -34, -4, 68, 8, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // (E) 尊爵皇冠（戴在頭頂偏左）
+      if (state.accessories.crown) {
+        ctx.save();
+        ctx.translate(cx - rx * 0.38, cy - ry * 0.82);
+        ctx.rotate(-0.35);
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 2;
+
+        ctx.beginPath();
+        ctx.moveTo(-16, 4);
+        ctx.lineTo(-18, -14);
+        ctx.lineTo(-7, -5);
+        ctx.lineTo(0, -18);
+        ctx.lineTo(7, -5);
+        ctx.lineTo(18, -14);
+        ctx.lineTo(16, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 紅寶石
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(0, -3, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // (F) 陶喆瀏海（經典黑色微中分、帶弧度與髮絲光澤的復古斜瀏海）
+      if (state.accessories.taozhe_bangs) {
+        ctx.save();
+        ctx.translate(cx, cy - ry * 0.48);
+
+        // 左側較長斜瀏海
+        ctx.fillStyle = '#18181b';
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.08, -ry * 0.46);
+        ctx.bezierCurveTo(
+          -rx * 0.55, -ry * 0.56,
+          -rx * 0.88, -ry * 0.16,
+          -rx * 0.72, ry * 0.24
+        );
+        ctx.quadraticCurveTo(-rx * 0.46, -ry * 0.02, -rx * 0.12, ry * 0.02);
+        ctx.quadraticCurveTo(-rx * 0.05, -ry * 0.2, -rx * 0.08, -ry * 0.46);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 右側微中分弧度斜瀏海
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.08, -ry * 0.46);
+        ctx.bezierCurveTo(
+          rx * 0.45, -ry * 0.58,
+          rx * 0.88, -ry * 0.18,
+          rx * 0.78, ry * 0.22
+        );
+        ctx.quadraticCurveTo(rx * 0.42, -ry * 0.04, rx * 0.08, ry * 0.04);
+        ctx.quadraticCurveTo(-rx * 0.02, -ry * 0.2, -rx * 0.08, -ry * 0.46);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 髮絲光澤亮線（左側）
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.24, -ry * 0.32);
+        ctx.quadraticCurveTo(-rx * 0.48, -ry * 0.26, -rx * 0.58, -ry * 0.04);
+        ctx.stroke();
+
+        // 髮絲光澤亮線（右側）
+        ctx.beginPath();
+        ctx.moveTo(rx * 0.14, -ry * 0.34);
+        ctx.quadraticCurveTo(rx * 0.42, -ry * 0.28, rx * 0.58, -ry * 0.04);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+
+    // --- 7. 繪圖輔助函式與粒子特效系統 ---
+    function roundRect(ctx, x, y, width, height, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    function drawSticker(x, y, text, color, bgColor) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 0, 0.5);
+      ctx.restore();
+    }
+
+    /**
+     * 繪製瑞克搖經典舞步的雙手（石頭本體不動，只有手在搖擺！）
+     */
+    function drawRickrollHands(cx, cy, rx, ry, elapsed) {
+      const beat = elapsed * 9.5;
+      const swayX = Math.sin(beat) * 20;
+      const bobY = -Math.abs(Math.cos(beat)) * 12;
+
+      [-1, 1].forEach(side => {
+        ctx.save();
+        // 手臂從石頭兩側延伸出來，隨節拍同步左右揮擺
+        const shoulderX = cx + side * (rx * 0.88);
+        const shoulderY = cy + ry * 0.05;
+        const handX = cx + side * (rx * 1.28) + swayX;
+        const handY = cy - ry * 0.12 + bobY;
+
+        // 繪製手臂線條
+        ctx.strokeStyle = '#3f3f46';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(shoulderX, shoulderY);
+        ctx.quadraticCurveTo(
+          cx + side * (rx * 1.15) + swayX * 0.4,
+          cy + ry * 0.25,
+          handX,
+          handY
+        );
+        ctx.stroke();
+
+        // 繪製握拳舞動的手掌
+        ctx.translate(handX, handY);
+        ctx.rotate(Math.sin(beat) * 0.45);
+        ctx.font = '26px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(side === -1 ? '🤛' : '🤜', 0, 0);
+        ctx.restore();
+      });
+    }
+
+    function spawnParticles(type, cx, cy) {
+      const emojiMap = {
+        steak: ['🥩', '✨', '🍖'],
+        music: ['🎵', '🎶', '🎼'],
+        bath: ['💧', '💦', '🫧'],
+        pet: ['❤️', '💖', '✨']
+      };
+      const emojis = emojiMap[type] || ['✨'];
+      const count = type === 'bath' ? 12 : 7;
+
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+        const speed = 1.5 + Math.random() * 2.8;
+        state.particles.push({
+          emoji: emojis[Math.floor(Math.random() * emojis.length)],
+          x: cx + (Math.random() - 0.5) * 50,
+          y: cy - 10 + (Math.random() - 0.5) * 30,
+          vx: Math.cos(angle) * speed * 0.6,
+          vy: -Math.abs(Math.sin(angle) * speed) - 1.2,
+          size: 16 + Math.random() * 10,
+          alpha: 1,
+          life: 0,
+          maxLife: 45 + Math.floor(Math.random() * 25)
+        });
+      }
+    }
+
+    function updateAndDrawParticles() {
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.04; // 輕微重力
+        p.life += 1;
+        p.alpha = Math.max(0, 1 - p.life / p.maxLife);
+
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.font = `${p.size}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.emoji, p.x, p.y);
+        ctx.restore();
+
+        if (p.life >= p.maxLife) {
+          state.particles.splice(i, 1);
+        }
+      }
+    }
+
+    // --- 8. 主動畫迴圈 ---
+    function gameLoop() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      // 更新散步進度
+      if (state.isWalking) {
+        state.walkDistancePx += 2.2;
+        const newSteps = Math.floor(state.walkDistancePx / 28);
+        if (newSteps > state.steps) {
+          state.steps = newSteps;
+          stepCounterEl.textContent = state.steps;
+
+          // 每 25 步發出一則廢到笑散步觀察
+          if (state.steps === 25) {
+            addLog('🚶 散步來到第 25 步：路邊的小狗看了石頭一眼，覺得很無趣便走開了。');
+          } else if (state.steps === 50) {
+            addLog('🚶 散步來到第 50 步：你有點喘了，但石頭的心率依然是每分鐘 0 下。');
+          } else if (state.steps === 75) {
+            addLog('🚶 散步來到第 75 步：風景不斷倒退，石頭用沉默表達了對大自然的敬畏。');
+          }
+
+          // 滿 100 步成就與慶祝視窗
+          if (state.steps >= 100 && !state.hasShown100Modal) {
+            state.hasShown100Modal = true;
+            unlockAchievement('walker_100');
+            document.getElementById('walk-100-modal').classList.remove('hidden');
+          }
+        }
+      }
+
+      // 濕潤度極緩慢乾燥
+      if (state.wetLevel > 0) {
+        state.wetLevel = Math.max(0, state.wetLevel - 0.0006);
+        if (state.wetLevel === 0) {
+          wetIndicator.classList.add('hidden');
+        }
+      }
+
+      // 清除畫布並繪製
+      ctx.clearRect(0, 0, w, h);
+      drawBackground(w, h, state.walkDistancePx);
+
+      // 石頭固定位於畫面中央偏下（平時絕對靜止，只有在跳瑞克搖時破例熱舞）
+      let rockCenterX = w * 0.5;
+      let rockCenterY = h * 0.62;
+      const rockRx = Math.min(w * 0.16, 76);
+      const rockRy = rockRx * 0.72;
+
+      if (state.isRickrolling) {
+        const elapsed = (Date.now() - state.rickrollStartTime) / 1000;
+
+        // 復古迪斯可彩色舞台光暈
+        const discoHue = (elapsed * 180) % 360;
+        ctx.save();
+        ctx.fillStyle = `hsla(${discoHue}, 85%, 60%, 0.16)`;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+
+        // 石頭本體絕對靜止，只有雙手在跳瑞克搖！
+        drawPetRock(rockCenterX, rockCenterY, rockRx, rockRy);
+        drawRickrollHands(rockCenterX, rockCenterY, rockRx, rockRy, elapsed);
+
+        if (elapsed >= 4.0) {
+          state.isRickrolling = false;
+          document.getElementById('btn-rickroll-text').textContent = '跳瑞克搖';
+          addLog(`🛑 雙手跳完了瑞克搖並收回去了，「${state.name}」自始至終一動也沒動。`);
+        }
+      } else {
+        drawPetRock(rockCenterX, rockCenterY, rockRx, rockRy);
+      }
+      updateAndDrawParticles();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // --- 9. 事件監聽器綁定 ---
+
+    // 帶石頭去散步切換
+    btnWalk.addEventListener('click', () => {
+      SoundFX.click();
+      recordInteraction();
+      state.isWalking = !state.isWalking;
+      if (state.isWalking) {
+        walkingIndicator.classList.remove('hidden');
+        btnWalkText.textContent = '停止散步';
+        btnWalk.classList.remove('bg-emerald-500', 'hover:bg-emerald-600', 'border-emerald-600');
+        btnWalk.classList.add('bg-amber-500', 'hover:bg-amber-600', 'border-amber-600');
+        addLog(`🏞️ 你帶著「${state.name}」出門散步了！背景開始移動，但石頭一動也不動。`);
+      } else {
+        walkingIndicator.classList.add('hidden');
+        btnWalkText.textContent = '帶石頭散步';
+        btnWalk.classList.add('bg-emerald-500', 'hover:bg-emerald-600', 'border-emerald-600');
+        btnWalk.classList.remove('bg-amber-500', 'hover:bg-amber-600', 'border-amber-600');
+        addLog(`🛑 散步結束。目前累積走了 ${state.steps} 步，「${state.name}」看起來完全不累。`);
+      }
+    });
+
+    // 餵豪華牛排
+    document.getElementById('btn-steak').addEventListener('click', () => {
+      SoundFX.thud();
+      recordInteraction();
+      const rect = canvas.parentElement.getBoundingClientRect();
+      spawnParticles('steak', rect.width * 0.5, rect.height * 0.62);
+      addLog('🥩 你遞上了頂級A5和牛排。石頭毫無反應，因為它沒有消化系統。');
+      unlockAchievement('michelin_waste');
+    });
+
+    // 播放古典音樂
+    document.getElementById('btn-music').addEventListener('click', () => {
+      SoundFX.music();
+      recordInteraction();
+      const rect = canvas.parentElement.getBoundingClientRect();
+      spawnParticles('music', rect.width * 0.5, rect.height * 0.62);
+      addLog('🎵 你為石頭演奏了貝多芬交響曲。石頭沉浸在自己的世界裡（其實是沒有耳朵）。');
+    });
+
+    // 跳瑞克搖（破例熱舞！）
+    document.getElementById('btn-rickroll').addEventListener('click', () => {
+      if (state.isRickrolling) return;
+      SoundFX.rickroll();
+      recordInteraction();
+      state.isRickrolling = true;
+      state.rickrollStartTime = Date.now();
+      document.getElementById('btn-rickroll-text').textContent = '熱舞中...';
+      const rect = canvas.parentElement.getBoundingClientRect();
+      spawnParticles('music', rect.width * 0.5, rect.height * 0.55);
+      addLog(`🕺 Never gonna give you up！「${state.name}」破例跳起了瑞克搖！`, true);
+      unlockAchievement('rickrolled');
+    });
+
+    // 幫石頭洗澡（潑水）
+    document.getElementById('btn-bath').addEventListener('click', () => {
+      SoundFX.splash();
+      recordInteraction();
+      state.wetLevel = 1.0;
+      wetIndicator.classList.remove('hidden');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      spawnParticles('bath', rect.width * 0.5, rect.height * 0.62);
+      addLog('💦 你拿水潑了石頭。現在它是一顆濕掉的石頭了。');
+      unlockAchievement('wet_look');
+    });
+
+    // 撫摸石頭（按鈕 & 直接點擊畫布）
+    function handlePetRock() {
+      SoundFX.click();
+      recordInteraction();
+      const rect = canvas.parentElement.getBoundingClientRect();
+      spawnParticles('pet', rect.width * 0.5, rect.height * 0.62);
+      addLog('🤚 你溫柔地摸了摸石頭。你的手感覺硬硬的，石頭感覺...石頭沒有感覺。');
+    }
+    document.getElementById('btn-pet').addEventListener('click', handlePetRock);
+    canvas.addEventListener('click', handlePetRock);
+
+    // 切換石頭材質外觀
+    const breedNames = {
+      granite: '經典花崗岩',
+      pebble: '圓潤鵝卵石',
+      volcanic: '酷黑火山岩'
+    };
+    document.querySelectorAll('.rock-type-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        SoundFX.click();
+        recordInteraction();
+        const type = btn.dataset.rockType;
+        state.rockType = type;
+        document.getElementById('rock-breed-label').textContent = breedNames[type];
+
+        document.querySelectorAll('.rock-type-btn').forEach(b => {
+          b.classList.remove('bg-stone-700', 'text-white', 'font-bold');
+          b.classList.add('text-stone-600', 'font-medium');
+        });
+        btn.classList.add('bg-stone-700', 'text-white', 'font-bold');
+        btn.classList.remove('text-stone-600', 'font-medium');
+
+        addLog(`🔄 你把石頭替換成了「${breedNames[type]}」。本質上依然是一顆不會動的石頭。`);
+      });
+    });
+
+    // 換裝與貼紙切換
+    const accLabels = {
+      sunglasses: '帥氣墨鏡',
+      bow: '粉紅蝴蝶結',
+      tophat: '紳士禮帽',
+      crown: '皇冠',
+      taozhe_bangs: '陶喆瀏海',
+      sticker_you: '「優」字貼紙',
+      sticker_zen: '「佛系」貼紙',
+      sticker_dnd: '「勿擾」貼紙'
+    };
+
+    function syncAccessoryButtons() {
+      document.querySelectorAll('.acc-btn').forEach(btn => {
+        const key = btn.dataset.acc;
+        if (state.accessories[key]) {
+          btn.classList.add('bg-amber-100', 'border-amber-400', 'ring-2', 'ring-amber-300/60');
+          btn.classList.remove('bg-white', 'border-stone-200');
+        } else {
+          btn.classList.remove('bg-amber-100', 'border-amber-400', 'ring-2', 'ring-amber-300/60');
+          btn.classList.add('bg-white', 'border-stone-200');
+        }
+      });
+    }
+
+    document.querySelectorAll('.acc-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        SoundFX.click();
+        recordInteraction();
+        const key = btn.dataset.acc;
+        state.accessories[key] = !state.accessories[key];
+        syncAccessoryButtons();
+
+        if (state.accessories[key]) {
+          if (key === 'taozhe_bangs') {
+            addLog(`🎶 幫石頭梳了經典的陶喆瀏海（Baby...）`);
+            unlockAchievement('rnb_soul');
+          } else {
+            addLog(`✨ 你幫「${state.name}」戴上了【${accLabels[key]}】。它看起來更有型（且同樣靜止）了！`);
+          }
+          unlockAchievement('fashion_icon');
+        } else {
+          addLog(`📦 你取下了【${accLabels[key]}】。石頭恢復了純樸的模樣。`);
+        }
+      });
+    });
+
+    // 一鍵卸妝
+    document.getElementById('btn-clear-accessories').addEventListener('click', () => {
+      SoundFX.click();
+      recordInteraction();
+      Object.keys(state.accessories).forEach(k => state.accessories[k] = false);
+      syncAccessoryButtons();
+      addLog('🧹 已移除所有配件與貼紙。石頭現在一絲不掛（本來就沒穿衣服）。');
+    });
+
+    // 重新命名功能
+    const renameModal = document.getElementById('rename-modal');
+    const renameInput = document.getElementById('rename-input');
+    function openRenameModal() {
+      SoundFX.click();
+      renameInput.value = state.name;
+      renameModal.classList.remove('hidden');
+      setTimeout(() => renameInput.focus(), 50);
+    }
+    document.getElementById('edit-name-btn').addEventListener('click', openRenameModal);
+    document.getElementById('rock-name-display').addEventListener('click', openRenameModal);
+    document.getElementById('rename-cancel').addEventListener('click', () => renameModal.classList.add('hidden'));
+    document.getElementById('rename-confirm').addEventListener('click', () => {
+      const val = renameInput.value.trim();
+      if (val) {
+        state.name = val;
+        document.getElementById('rock-name-display').textContent = state.name;
+        addLog(`🏷️ 你將石頭正式命名為「${state.name}」。石頭對這個名字沒有任何意見。`);
+      }
+      renameModal.classList.add('hidden');
+    });
+    renameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('rename-confirm').click();
+    });
+
+    // 成就視窗開關
+    const achievementsModal = document.getElementById('achievements-modal');
+    document.getElementById('toggle-achievements-btn').addEventListener('click', () => {
+      SoundFX.click();
+      updateAchievementsUI();
+      achievementsModal.classList.remove('hidden');
+    });
+    document.getElementById('close-achievements-btn').addEventListener('click', () => {
+      achievementsModal.classList.add('hidden');
+    });
+    achievementsModal.addEventListener('click', (e) => {
+      if (e.target === achievementsModal) achievementsModal.classList.add('hidden');
+    });
+
+    // 滿100步慶祝視窗關閉
+    document.getElementById('close-walk-100-btn').addEventListener('click', () => {
+      SoundFX.click();
+      document.getElementById('walk-100-modal').classList.add('hidden');
+    });
+
+    // --- 10. 初始化啟動 ---
+    window.addEventListener('load', () => {
+      resizeCanvas();
+      updateAchievementsUI();
+      addLog('🎉 歡迎來到《數位養石頭模擬器 2.0》！你成功領養了一顆不需要餵食、不會生病、也永遠不會動的石頭。');
+      requestAnimationFrame(gameLoop);
+    });
+  </script>
+</body>
+</html>
